@@ -89,6 +89,8 @@ h2{font-size:17px;margin:0;font-weight:600}
 #time button,#time select{background:rgba(11,15,28,.86)}
 
 #caption{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:clamp(20px,2.4vw,34px);font-weight:600;line-height:1.2;text-shadow:0 0 14px #000,0 0 5px #000,0 0 2px #000;padding:0 70px;text-wrap:balance}
+#credit{position:absolute;right:10px;bottom:2px;max-width:min(560px,75%);text-align:right;font-size:12px;line-height:1.3;color:#d5dcec;text-shadow:0 0 4px #000,0 0 2px #000;pointer-events:auto}
+#credit a{color:inherit}
 #alert{position:fixed;z-index:5;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));background:#3a0f0c;border:1px solid var(--quake);border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #alert p{margin:0;flex:1 1 240px;font-weight:600}
 #tip{position:fixed;z-index:4;pointer-events:none;background:#0b0f1cf2;border:1px solid var(--edge);border-radius:8px;padding:6px 10px;font-size:15px;max-width:290px}
@@ -120,6 +122,7 @@ body.idle #exitClean{opacity:0}
  #panel{border-right:0;border-top:1px solid var(--line);height:33dvh;padding-bottom:env(safe-area-inset-bottom)}
  body.sheet #panel{height:62dvh}
  #panel.min{height:auto}
+ body.clean #app{grid-template-columns:minmax(0,1fr)}
  .top{padding:10px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:center}
  h1{font-size:22px}
  #now{grid-column:1/-1;margin:2px 0 0;font-size:15px}
@@ -137,6 +140,7 @@ body.idle #exitClean{opacity:0}
  #toast{bottom:40dvh}
  .big{font-size:48px}
  #caption{padding:0 56px 0 12px}
+ #credit{left:12px;right:64px;max-width:none;text-align:left;font-size:11px}
 }
 /* Phone held sideways */
 @media (max-height:520px){
@@ -165,7 +169,7 @@ body.idle #exitClean{opacity:0}
     <div id="scroll"></div>
   </aside>
   <nav id="chips" aria-label="Show or hide"></nav>
-  <div id="stage"><div id="caption" aria-live="polite"></div></div>
+  <div id="stage"><div id="caption" aria-live="polite"></div><div id="credit"></div></div>
   <div id="time">
     <div id="clock"></div>
     <button id="play" type="button" title="Replay (Space)">Replay</button>
@@ -202,6 +206,7 @@ body.idle #exitClean{opacity:0}
     <tr><td>Green glow</td><td>Where northern and southern lights are likely right now</td></tr>
     <tr><td>Clouds</td><td>Real satellite photos, from yesterday. The far north goes missing in winter because the Sun never rises there.</td></tr>
     <tr><td>Dark side</td><td>Night, right now, with city lights</td></tr>
+    <tr><td>Up close</td><td>Clouds and night clear away so you can see the ground in daylight. The photos are sharpest in the United States, where you can make out buildings. They're a few years old, not live.</td></tr>
   </table>
   <h3>Keyboard</h3>
   <table>
@@ -225,7 +230,7 @@ body.idle #exitClean{opacity:0}
   <h3>Where the information comes from</h3>
   <table id="feeds"></table>
   <p class="note">Live Earth is for curiosity, not safety decisions. Reports can be minutes to days behind. For warnings, follow your local emergency services. Quake alerts only work while this page is open. Your home and settings are saved only on this device. To look up places, weather and past quakes, the place you type or tap is sent to Open-Meteo, and your home's rounded position to USGS.</p>
-  <p class="note">Earth imagery: NASA Blue Marble, Black Marble and GIBS. Borders: Natural Earth and US Census.</p>
+  <p class="note">Earth imagery: NASA Blue Marble, Black Marble and GIBS. Close-ups: USGS The National Map, and Sentinel-2 cloudless 2020 by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2020), licensed CC BY-NC-SA 4.0. Borders: Natural Earth and US Census. Place names: OpenStreetMap contributors, drawn by EOX.</p>
 </dialog>
 
 <script>
@@ -393,7 +398,7 @@ function issAt(t) {
 //  Camera
 // =====================================================================
 const V = { w: 1, h: 1, dpr: 1, cx: 0, cy: 0, F: 1, P: [0, 0, 0], R: [0, 0, 0], U: [0, 0, 0], W: [0, 0, 0], d: 4.2 };
-const ALT_MIN = 0.1, ALT_MAX = 7;
+const ALT_MAX = 7;
 function layout() {
   const w = innerWidth, h = innerHeight, r = $("stage").getBoundingClientRect(), dpr = Math.min(devicePixelRatio || 1, 2);
   const over = document.body.classList.contains("clean") ? 0.96 : 1.06;
@@ -403,14 +408,14 @@ function layout() {
   dirty();
 }
 function setView() {
-  const c = S.cam; c.lat = clamp(c.lat, -89, 89); c.lon = wrap(c.lon); c.alt = clamp(c.alt, ALT_MIN, ALT_MAX);
+  const c = S.cam; c.lat = clamp(c.lat, -89, 89); c.lon = wrap(c.lon); c.alt = clamp(c.alt, altMin(), ALT_MAX);
   const n = vec(c.lat, c.lon), la = c.lat * D2R, lo = c.lon * D2R;
   V.d = 1 + c.alt; V.P = n.map(x => x * V.d); V.W = n.map(x => -x);
   V.R = [-Math.sin(lo), Math.cos(lo), 0]; V.U = [-Math.sin(la) * Math.cos(lo), -Math.sin(la) * Math.sin(lo), Math.cos(la)];
 }
 function projV(x, y, z, r = 1) { // unit vector + radius → screen
   const X = x * r - V.P[0], Y = y * r - V.P[1], Z = z * r - V.P[2];
-  const dz = X * V.W[0] + Y * V.W[1] + Z * V.W[2]; if (dz <= 0.001) return null;
+  const dz = X * V.W[0] + Y * V.W[1] + Z * V.W[2]; if (dz <= 1e-6) return null;
   const px = V.cx + V.F * (X * V.R[0] + Y * V.R[1] + Z * V.R[2]) / dz, py = V.cy - V.F * (X * V.U[0] + Y * V.U[1] + Z * V.U[2]) / dz;
   let vis = (x * V.P[0] + y * V.P[1] + z * V.P[2]) * r > 1;
   if (!vis && r > 1) { // above the surface: hidden only when the globe is in the way
@@ -451,9 +456,13 @@ function setSpin(on) { S.spin = on; $("bSpin").setAttribute("aria-pressed", Stri
 // =====================================================================
 const FRAG = `#version 300 es
 precision highp float; out vec4 o;
-uniform vec2 uC; uniform float uF; uniform vec3 uP,uR,uU,uW,uS; uniform vec4 uBox; uniform float kCloud,kAur,kIn,kDim;
-uniform sampler2D tDay,tNight,tCloud,tAur,tIn;
+uniform vec2 uC; uniform float uF; uniform vec3 uP,uR,uU,uW,uS; uniform vec4 uBoxA,uBoxB; uniform float kCloud,kAur,kA,kB,kDim,kNear,uAlt; uniform vec2 uLat;
+uniform sampler2D tDay,tNight,tCloud,tAur,tA,tB;
 const float PI=3.14159265359;
+vec3 lay(vec3 under,sampler2D t,vec4 box,float k,vec2 m){ // box: left, top, width, height as offsets from the view centre
+  vec2 w=vec2(m.x-box.x,box.y-m.y)/box.zw; vec2 gx=dFdx(w),gy=dFdy(w); vec2 e=min(w,1.-w);
+  if(k<=0.||min(e.x,e.y)<=0.) return under;
+  vec4 c=textureGrad(t,w,gx,gy)*smoothstep(0.,.02,min(e.x,e.y))*k; return under*(1.-c.a)+c.rgb; }
 void main(){
   vec2 q=(gl_FragCoord.xy-uC)/uF; vec3 d=normalize(uW+uR*q.x+uU*q.y);
   float b=dot(uP,d), D2=dot(uP,uP), near=sqrt(max(D2-b*b,0.)), px=sqrt(D2)/uF;
@@ -463,37 +472,40 @@ void main(){
   vec3 e=normalize(uP-d*b); float sunny=smoothstep(-.35,.45,dot(e,uS));
   float air=exp(-max(near-1.,0.)*26.)*(b<0.?1.:0.);
   col+=vec3(.2,.45,1.)*air*(.07+.62*sunny);
-  float h=max(b*b-D2+1.,0.); vec3 n=normalize(uP+d*(-b-sqrt(h)));
+  float c0=uAlt*(2.+uAlt), h=max(b*b-c0,0.); vec3 off=-uW*uAlt+d*(c0/max(-b+sqrt(h),1e-6)); vec3 n=normalize(off-uW);
+  // where this is on the map, measured from the view centre so it stays exact at street level
+  vec3 H=vec3(uR.y,-uR.x,0.); float s1=uLat.x+off.z;
+  vec2 m=vec2(atan(dot(off,uR),uLat.y+dot(off,H)),atanh(clamp(off.z/max(1.-s1*uLat.x,1e-6),-.99999,.99999)));
   vec2 uv=vec2(atan(n.y,n.x)/(2.*PI)+.5,.5-asin(clamp(n.z,-1.,1.))/PI);
   vec2 gx=dFdx(uv),gy=dFdy(uv); gx.x-=round(gx.x); gy.x-=round(gy.x);
   if(cover>0.){
     vec3 day=textureGrad(tDay,uv,gx,gy).rgb;
-    if(kIn>0.){ vec2 w=(uv-uBox.xy)/(uBox.zw-uBox.xy); vec2 m=min(w,1.-w); float f=smoothstep(0.,.05,min(m.x,m.y))*kIn;
-      vec3 fine=textureGrad(tIn,clamp(w,0.,1.),gx/(uBox.zw-uBox.xy),gy/(uBox.zw-uBox.xy)).rgb; day=mix(day,fine,f); }
+    day=lay(day,tA,uBoxA,kA,m); day=lay(day,tB,uBoxB,kB,m); vec3 photo=day;
     float water=smoothstep(.03,.14,day.b-day.r);
     day=pow(day,vec3(.82))*1.22; day=mix(day,day*vec3(.62,.78,.92),water);
     float s=dot(n,uS), lit=smoothstep(-.09,.16,s);
     vec3 c=day*(kDim*vec3(.7,.85,1.3)+lit*(.42+.68*pow(max(s,0.),.55)));
-    c+=vec3(1.,.86,.62)*vec3(pow(max(dot(reflect(-uS,n),-d),0.),42.))*.3*water*lit;
+    c+=vec3(1.,.86,.62)*vec3(pow(max(dot(reflect(-uS,n),-d),0.),42.))*.3*water*lit*(1.-kNear);
     float night=1.-smoothstep(-.17,.03,s);
     float l=textureGrad(tNight,uv,gx,gy).r;
     float a=0.;
     if(kCloud>0.){ vec3 k=textureGrad(tCloud,uv,gx,gy).rgb; float lo=min(k.r,min(k.g,k.b)),hi=max(k.r,max(k.g,k.b));
       float have=smoothstep(.06,.3,textureLod(tCloud,uv,6.).g);
       a=smoothstep(.3,.86,lo)*(1.-smoothstep(.1,.32,hi-lo))*have*kCloud; }
-    c+=vec3(1.,.8,.48)*(l*1.35+l*l*.8)*night*(1.-a*.55);
+    c+=vec3(1.,.8,.48)*(l*1.35+l*l*.8)*night*(1.-a*.55)*(1.-kNear);
     c=mix(c,vec3(.93,.96,1.)*(.03+kDim*.28+lit*(.4+.62*pow(max(s,0.),.5))),a);
+    c=mix(c,pow(photo,vec3(.86))*1.16,kNear*(1.-a)); // close up: a plain daylight photo
     // sunset colour along the day/night line
-    c+=vec3(.5,.19,.05)*exp(-pow((s-.03)/.075,2.))*.13*(1.+a*2.);
+    c+=vec3(.5,.19,.05)*exp(-pow((s-.03)/.075,2.))*.13*(1.+a*2.)*(1.-kNear);
     if(kAur>0.){ float g=texture(tAur,vec2(uv.x,uv.y)).r; float v=smoothstep(.015,.4,g);
       c+=mix(vec3(.1,1.,.5),vec3(.85,.35,.75),smoothstep(.45,.95,v))*v*(.12+.75*(1.-smoothstep(-.2,.05,s)))*kAur; }
     float rim=pow(1.-max(dot(n,-d),0.),3.2);
-    c+=vec3(.24,.5,1.)*rim*(.05+.75*smoothstep(-.2,.4,s));
+    c+=vec3(.24,.5,1.)*rim*(1.-kNear)*(.05+.75*smoothstep(-.2,.4,s));
     col=mix(col,c,cover);
   }
   o=vec4(col,1.);
 }`;
-const G = { gl: null, u: {}, tex: {}, box: null, kIn: 0 };
+const G = { gl: null, u: {}, tex: {} };
 function initGL() {
   const gl = $("gl").getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
   if (!gl) return false;
@@ -506,18 +518,18 @@ function initGL() {
   gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(pr)); return false; }
   gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(gl.getAttribLocation(pr, "p"), 2, gl.FLOAT, false, 0, 0);
-  for (const n of ["uC", "uF", "uP", "uR", "uU", "uW", "uS", "uBox", "kCloud", "kAur", "kIn", "kDim"]) G.u[n] = gl.getUniformLocation(pr, n);
+  for (const n of ["uC", "uF", "uP", "uR", "uU", "uW", "uS", "uBoxA", "uBoxB", "kCloud", "kAur", "kA", "kB", "kDim", "kNear", "uAlt", "uLat"]) G.u[n] = gl.getUniformLocation(pr, n);
   G.aniso = gl.getExtension("EXT_texture_filter_anisotropic");
-  ["tDay", "tNight", "tCloud", "tAur", "tIn"].forEach((n, i) => {
-    gl.uniform1i(gl.getUniformLocation(pr, n), i); G.tex[n] = { i, t: gl.createTexture(), ready: false };
+  ["tDay", "tNight", "tCloud", "tAur", "tA", "tB"].forEach((n, i) => {
+    G.u[n] = gl.getUniformLocation(pr, n); gl.uniform1i(G.u[n], i); G.tex[n] = { i, t: gl.createTexture(), ready: false };
     gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, G.tex[n].t);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
   });
   return true;
 }
-function setTex(name, src, { mip = true, repeat = true } = {}) {
+function setTex(name, src, { mip = true, repeat = true, alpha = false } = {}) {
   const gl = G.gl, x = G.tex[name]; gl.activeTexture(gl.TEXTURE0 + x.i); gl.bindTexture(gl.TEXTURE_2D, x.t);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, alpha); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, repeat ? gl.REPEAT : gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
   if (mip) { gl.generateMipmap(gl.TEXTURE_2D); if (G.aniso) gl.texParameterf(gl.TEXTURE_2D, G.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8); }
@@ -529,9 +541,14 @@ function drawGL() {
   gl.viewport(0, 0, gl.canvas.width, gl.canvas.height);
   gl.uniform2f(u.uC, V.cx * k, (V.h - V.cy) * k); gl.uniform1f(u.uF, V.F * k);
   gl.uniform3fv(u.uP, V.P); gl.uniform3fv(u.uR, V.R); gl.uniform3fv(u.uU, V.U); gl.uniform3fv(u.uW, V.W); gl.uniform3fv(u.uS, vec(s.lat, s.lon));
-  gl.uniform1f(u.kCloud, on("cloud", "tCloud") * (0.25 + 0.7 * clamp((a - 0.25) / 0.9, 0, 1)));
+  gl.uniform1f(u.kCloud, on("cloud", "tCloud") * 0.95 * clamp((a - 0.3) / 0.75, 0, 1));
   gl.uniform1f(u.kDim, 0.21 + 0.27 * clamp((1.8 - a) / 1.2, 0, 1)); gl.uniform1f(u.kAur, on("aurora", "tAur"));
-  gl.uniform1f(u.kIn, G.box ? G.kIn : 0); gl.uniform4fv(u.uBox, G.box || [0, 0, 1, 1]);
+  const near = clamp((.5 - a) / .35, 0, 1); gl.uniform1f(u.kNear, near * near * (3 - 2 * near)); gl.uniform1f(u.uAlt, a); gl.uniform2f(u.uLat, Math.sin(S.cam.lat * D2R), Math.cos(S.cam.lat * D2R));
+  for (const [n, l] of [["A", Z.slots[1 - Z.top]], ["B", Z.slots[Z.top]]]) { // older picture underneath, newer on top
+    const b = l.box; gl.uniform1i(G.u["t" + n], G.tex[l.tex].i); if (!b) { gl.uniform1f(u["k" + n], 0); gl.uniform4f(u["uBox" + n], 0, 0, 1, 1); continue; }
+    const small = b.w / Math.max(1e-9, V.w * a / V.F); // fade a patch that has become small on screen after zooming out
+    gl.uniform1f(u["k" + n], l.k * clamp((small - .3) / .35, 0, 1)); gl.uniform4f(u["uBox" + n], wrap((b.x + b.w / 2) * R2D - S.cam.lon) * D2R - b.w / 2, b.y - merc(S.cam.lat), b.w, b.h);
+  }
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 }
 const loadImage = (src, ms = 60000) => new Promise((ok, no) => {
@@ -539,28 +556,78 @@ const loadImage = (src, ms = 60000) => new Promise((ok, no) => {
   im.onload = () => { clearTimeout(t); ok(im); }; im.onerror = () => { clearTimeout(t); no(new Error("picture didn't load")); }; im.src = src;
 });
 
-// Sharper ground when zoomed in: ask NASA for just the part on screen
+// Daily satellite pictures come from here
 const WMS = "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&SRS=EPSG:4326";
-let insetTimer = 0, insetKey = "", insetBusy = false;
-function wantInset() {
-  clearTimeout(insetTimer);
-  insetTimer = setTimeout(async () => {
-    if (S.cam.alt > 1.1 || S.fly || insetBusy) { if (insetBusy) wantInset(); return; }
-    const half = Math.min(Math.acos(1 / V.d) * R2D, Math.max(V.w, V.h) / 2 * S.cam.alt / V.F * R2D * 1.35), c = S.cam;
-    const s = Math.max(-90, c.lat - half), n = Math.min(90, c.lat + half), hx = Math.min(180, half / Math.max(0.12, Math.cos(c.lat * D2R)));
-    const w = Math.max(-180, c.lon - hx), e = Math.min(180, c.lon + hx), r = v => +v.toFixed(2);
-    if (G.box) { const b = G.box, B = [b[0] * 360 - 180, 90 - b[3] * 180, b[2] * 360 - 180, 90 - b[1] * 180];
-      if (B[0] <= c.lon - hx * .6 && B[2] >= c.lon + hx * .6 && B[1] <= s + half * .4 && B[3] >= n - half * .4 && (B[3] - B[1]) < (n - s) * 1.6) return; }
-    const max = innerWidth < 820 ? 1536 : 2048, asp = (e - w) / (n - s), W = Math.round(asp > 1 ? max : max * asp), H = Math.round(asp > 1 ? max / asp : max);
-    const key = [w, s, e, n].map(r).join(","); if (key === insetKey) return;
-    insetBusy = true;
-    try {
-      const im = await loadImage(`${WMS}&LAYERS=BlueMarble_ShadedRelief_Bathymetry&FORMAT=image/jpeg&BBOX=${key}&WIDTH=${W}&HEIGHT=${H}`, 30000);
-      const [a, b, x, y] = key.split(",").map(Number);
-      setTex("tIn", im, { repeat: false }); G.box = [(a + 180) / 360, (90 - y) / 180, (x + 180) / 360, (90 - b) / 180]; G.kIn = calm ? 1 : 0; insetKey = key;
-    } catch { /* keep the built-in picture */ }
-    insetBusy = false;
-  }, 380);
+
+// =====================================================================
+//  Sharp close-ups: small picture tiles for just the part on screen
+// =====================================================================
+const EOX = "https://tiles.maps.eox.at/wmts/1.0.0/";
+const SRC = {
+  bm: { max: 8, url: (z, x, y) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_ShadedRelief_Bathymetry/default/GoogleMapsCompatible_Level8/${z}/${y}/${x}.jpeg`, credit: "NASA Blue Marble" },
+  s2: { max: 14, next: "bm", url: (z, x, y) => `${EOX}s2cloudless-2020_3857/default/g/${z}/${y}/${x}.jpg`, credit: '<a href="https://cloudless.eox.at" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX (Copernicus data 2020)' },
+  us: { max: 16, next: "s2", url: (z, x, y) => `https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/tile/${z}/${y}/${x}`, credit: "USGS The National Map" },
+  names: { max: 14, url: (z, x, y) => `${EOX}overlay_bright_3857/default/g/${z}/${y}/${x}.png` }
+};
+const merc = lat => Math.atanh(Math.sin(clamp(lat, -85, 85) * D2R));
+const inUS = (la, lo) => (la > 24 && la < 49.5 && lo > -125 && lo < -66.5) || (la > 18.5 && la < 22.5 && lo > -160.6 && lo < -154.6) || (la > 17.6 && la < 18.6 && lo > -67.4 && lo < -64.5) || (la > 54 && la < 71.5 && lo > -169 && lo < -130);
+const altMin = () => inUS(S.cam.lat, S.cam.lon) ? 0.0006 : 0.0022;
+const Z = { top: 0, job: 0, busy: false, seen: "", moved: 0, slots: ["tA", "tB"].map(tex => ({ tex, box: null, k: 0, cv: document.createElement("canvas") })) };
+const missing = new Set(), tiles = new Map(), TILE_KEEP = innerWidth > 820 ? 360 : 140;
+// The name tiles also carry orange border lines, even out at sea: keep the words, drop the lines
+function wordsOnly(im) {
+  const c = document.createElement("canvas"); c.width = im.width; c.height = im.height; const g = c.getContext("2d", { willReadFrequently: true }); g.drawImage(im, 0, 0);
+  const d = g.getImageData(0, 0, c.width, c.height), a = d.data; for (let i = 0; i < a.length; i += 4) if (a[i] - a[i + 2] > 28) a[i + 3] = 0; g.putImageData(d, 0, 0); return c;
+}
+function tileImage(url) {
+  let p = tiles.get(url); if (p) { tiles.delete(url); tiles.set(url, p); return p; }
+  p = loadImage(url, 20000); if (/overlay_/.test(url)) p = p.then(wordsOnly); tiles.set(url, p); p.catch(() => tiles.delete(url));
+  while (tiles.size > TILE_KEEP) tiles.delete(tiles.keys().next().value); return p;
+}
+async function tile(src, z, x, y) { // a tile, or the matching corner of a coarser one
+  const s = SRC[src], k = Math.max(0, z - s.max), n = 2 ** k;
+  const url = s.url(z - k, x >> k, y >> k); if (missing.has(url)) return tile(s.next, z, x, y);
+  try { const im = await tileImage(url), e = im.width / n; return { im, sx: (x % n) * e, sy: (y % n) * e, e, src }; } catch (err) { if (s.next && err.message !== "timed out") missing.add(url); if (s.next) return tile(s.next, z, x, y); throw err; }
+}
+function viewBounds() {
+  let x0 = 0, x1 = 0, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) { const p = pick(V.w * i / 8, V.h * j / 8); if (!p) continue; const x = wrap(p.lon - S.cam.lon) * D2R, y = merc(p.lat); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const c = S.cam.lon * D2R; return { x0: c + Math.max(x0, -1.6), x1: c + Math.min(x1, 1.6), y0, y1 };
+}
+async function sharpen() {
+  if (S.cam.alt > 2.4) return; setView(); const b = viewBounds(); if (b.y1 <= b.y0) return;
+  const want = Math.log2(2 * Math.PI * Math.max(.09, Math.cos(S.cam.lat * D2R)) / (256 * S.cam.alt / (V.F * V.dpr))), cap = innerWidth > 820 ? 150 : 70;
+  let z = Math.max(2, Math.round(want + .35)), src, X0, X1, Y0, Y1, n, need;
+  for (; ; z--) {
+    src = z <= 7 ? "bm" : z >= 13 && inUS(S.cam.lat, S.cam.lon) ? "us" : "s2"; z = Math.min(z, SRC[src].max); n = 2 ** z;
+    const fx = x => (x / Math.PI + 1) / 2 * n, fy = y => (1 - y / Math.PI) / 2 * n, px = (b.x1 - b.x0) * .06, py = (b.y1 - b.y0) * .06;
+    need = [fx(b.x0), fx(b.x1), fy(b.y1), fy(b.y0)]; X0 = Math.floor(fx(b.x0 - px)); X1 = Math.floor(fx(b.x1 + px)) + 1; Y0 = Math.max(0, Math.floor(fy(b.y1 + py))); Y1 = Math.min(n, Math.floor(fy(b.y0 - py)) + 1);
+    if (z <= 2 || (X1 - X0 <= 16 && Y1 - Y0 <= 16 && (X1 - X0) * (Y1 - Y0) <= cap)) break;
+  }
+  const t = Z.slots[Z.top], names = S.borders && src !== "bm" && z <= 14;
+  if (t.box && t.src === src && t.z === z && t.names === names && !t.failed && [0, n, -n].some(o => t.X0 <= need[0] + o && t.X1 >= need[1] + o) && t.Y0 <= Math.max(0, need[2]) && t.Y1 >= Math.min(n, need[3])) return;
+  if (t.box && t.done > .6) Z.top = 1 - Z.top; // keep the finished picture underneath until the new one is ready
+  const l = Z.slots[Z.top], job = ++Z.job, W = X1 - X0, H = Y1 - Y0, g = l.cv.getContext("2d");
+  l.cv.width = W * 256; l.cv.height = H * 256; Object.assign(l, { src, z, X0, X1, Y0, Y1, names, k: calm ? 1 : 0, done: 0, failed: false, used: new Set(), box: { x: (X0 / n * 2 - 1) * Math.PI, y: (1 - Y0 / n * 2) * Math.PI, w: W / n * 2 * Math.PI, h: H / n * 2 * Math.PI } });
+  setTex(l.tex, l.cv, { repeat: false, alpha: true }); Z.busy = true; credit();
+  const list = []; for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) list.push([x, y]);
+  const mx = (need[0] + need[1]) / 2, my = (need[2] + need[3]) / 2; list.sort((p, q) => Math.hypot(p[0] + .5 - mx, p[1] + .5 - my) - Math.hypot(q[0] + .5 - mx, q[1] + .5 - my));
+  let count = 0, bad = 0, last = 0, timer = 0; const show = () => { clearTimeout(timer); timer = 0; if (job !== Z.job) return; last = performance.now(); setTex(l.tex, l.cv, { repeat: false, alpha: true }); };
+  const changed = () => { if (!timer) timer = setTimeout(show, Math.max(0, 220 - (performance.now() - last))); };
+  const nz = z - (V.dpr > 1.4 ? 1 : 0), up = z - nz; // place names one step coarser on sharp screens, so they stay readable
+  await Promise.all(list.map(async ([x, y]) => {
+    const wx = ((x % n) + n) % n, dx = (x - X0) * 256, dy = (y - Y0) * 256; let pic = false, word = null;
+    const put = t => g.drawImage(t.im, t.sx, t.sy, t.e, t.e, dx, dy, 256, 256);
+    const a = tile(src, z, wx, y).then(t => { if (job !== Z.job) return; put(t); pic = true; l.used.add(t.src); if (word) put(word); l.done = ++count / list.length; changed(); }, () => { bad++; });
+    const b = names ? tile("names", nz, wx >> up, y >> up).then(t => { if (job !== Z.job) return; const e = t.e / 2 ** up; word = { im: t.im, sx: t.sx + (wx % 2 ** up) * e, sy: t.sy + (y % 2 ** up) * e, e }; if (pic) { put(word); changed(); } }, () => {}) : 0;
+    await a; await b;
+  }));
+  if (job !== Z.job) return; l.failed = bad > list.length / 2; Z.busy = false; show(); credit();
+}
+function credit() {
+  const l = Z.slots[Z.top], on = S.cam.alt < 1 && l.box && l.src !== "bm"; const u = on ? [...new Set([...(l.used || []), l.src])].filter(x => x !== "bm") : [];
+  const t = !on ? "" : (Z.busy ? "Sharpening… " : "") + "Imagery: " + u.map(x => SRC[x].credit).join(", ") + (l.names ? '. Names: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, EOX' : "");
+  if ($("credit").innerHTML !== t && credit.last !== t) $("credit").innerHTML = credit.last = t;
 }
 
 // =====================================================================
@@ -597,7 +664,7 @@ function drawLines() {
     g.globalAlpha = .25 + .7 * m; const s = .8 + 1.3 * m; g.fillRect(px, py, s, s);
   }
   g.globalAlpha = 1;
-  if (S.layers.fire && S.heat) {
+  if (S.layers.fire && S.heat && S.cam.alt > .15) {
     const z = clamp(1.9 - S.cam.alt * .22, 1.1, 2.1); g.globalCompositeOperation = "lighter";
     const q = z * 1.15; // four brightness groups, so the colour is set only a few times
     for (const pass of [0, 1]) for (let b = 0; b < 4; b++) { const m = .6 + b * .12; g.fillStyle = pass ? `rgba(255,120,30,${.75 * m})` : `rgba(255,70,10,${.3 * m})`; const e = pass ? q : q * 3; for (const [x, y, w] of S.heat[b]) {
@@ -607,9 +674,9 @@ function drawLines() {
     g.globalCompositeOperation = "source-over";
   }
   if (!S.borders) return;
-  g.lineWidth = 1; g.lineJoin = "round"; g.strokeStyle = "rgba(255,255,255,.34)"; strokeLines(g, borderLines);
-  if (S.cam.alt < 1.7) { g.strokeStyle = `rgba(255,255,255,${.24 * clamp((1.7 - S.cam.alt) / .5, 0, 1)})`; strokeLines(g, stateLines); }
-  const rank = S.cam.alt < .55 ? 3 : S.cam.alt < 1.3 ? 2 : S.cam.alt < 2.3 ? 1 : 0; if (!rank) return;
+  g.lineWidth = 1; g.lineJoin = "round"; const fade = clamp((S.cam.alt - .03) / .09, 0, 1); if (!fade) return; g.strokeStyle = `rgba(255,255,255,${.34 * fade})`; strokeLines(g, borderLines);
+  if (S.cam.alt < 1.7) { g.strokeStyle = `rgba(255,255,255,${.24 * fade * clamp((1.7 - S.cam.alt) / .5, 0, 1)})`; strokeLines(g, stateLines); }
+  const rank = S.cam.alt < .55 ? 3 : S.cam.alt < 1.3 ? 2 : S.cam.alt < 2.3 ? 1 : 0; if (!rank || Z.slots[Z.top].names && Z.slots[Z.top].done > .5 && S.cam.alt < .6) return; // the close-up picture carries its own names
   g.font = `14px ${FONT}`; g.textBaseline = "middle"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.75)"; g.fillStyle = "#dfe6f8";
   const taken = [];
   for (const c of CITIES) {
@@ -689,7 +756,7 @@ function drawFx(now) {
     const p = proj(c.lat, c.lon); if (!on(p)) continue;
     glyph(g, "storm", p.x, p.y, 13 * zoomR, calm ? 0 : now / 900, c.lat < 0); label(g, s.name, p.x + 22, p.y, COL.storm); add(p, 17, s);
   }
-  if (S.layers.iss && S.tle && (S.live || S.win === 1 || !S.playing)) {
+  if (S.layers.iss && S.tle && S.cam.alt > .12 && (S.live || S.win === 1 || !S.playing)) {
     const at = issAt(t);
     for (const [a, b, al] of [[-46, 0, .85], [0, 46, .35]]) {
       g.lineWidth = 2; g.strokeStyle = `rgba(255,255,128,${al})`; g.setLineDash(a ? [] : [3, 6]); g.beginPath(); let pen = false;
@@ -931,6 +998,7 @@ const facts = l => `<dl>${l.filter(x => x && x[1]).map(([a, b]) => `<dt>${a}</dt
 const link = (u, s) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${s}</a>` : "";
 const fromHome = o => S.home ? ["From home", dist(kmBetween(o, S.home))] : null;
 function category(kt) { return kt >= 137 ? "Category 5" : kt >= 113 ? "Category 4" : kt >= 96 ? "Category 3" : kt >= 83 ? "Category 2" : kt >= 64 ? "Category 1" : kt >= 34 ? "Tropical storm strength" : "Tropical depression"; }
+const closeUp = '<button type="button" data-close>See it up close</button>';
 function cardHtml(o) {
   if (o.type === "quake") {
     const km = S.home && kmBetween(o, S.home), min = km && km / 3.5 / 60, felt = km && km < 40 * 2 ** (o.mag - 2.2);
@@ -940,7 +1008,7 @@ function cardHtml(o) {
       ["Depth", `${dist(o.depth)} (${deep})`], ["Energy", "about " + energy(o.mag)], ["Felt by", o.felt ? `${plural(o.felt, "person")} reported it`.replace("persons", "people") : ""], ["Damage", pager],
       ["Tsunami", o.tsunami ? `Check ${link("https://www.tsunami.gov/", "tsunami.gov")} for any warning` : ""], fromHome(o),
       km && o.mag >= 5.5 && km > 200 ? ["Reached home", `Its slow waves rolled under you about ${plural(Math.max(1, Math.round(min)), "minute")} later${felt ? "" : ", too gentle to feel"}`] : null,
-      ["Status", o.reviewed ? "Checked by a scientist" : "Automatic, may be revised"]]) + `<div class="acts">${link(o.url, "USGS report")}<button type="button" data-ripple>Show the ripple</button></div>`;
+      ["Status", o.reviewed ? "Checked by a scientist" : "Automatic, may be revised"]]) + `<div class="acts">${closeUp}${link(o.url, "USGS report")}<button type="button" data-ripple>Show the ripple</button></div>`;
   }
   if (o.type === "storm") {
     const c = stormAt(o, S.t) || o, kt = c.kt || (o.peak ? o.peak / 1.852 : 0);
@@ -948,10 +1016,10 @@ function cardHtml(o) {
   }
   if (o.type === "volcano") {
     const mean = { GREEN: "Quiet", YELLOW: "Restless", ORANGE: "Erupting a little, or getting ready to", RED: "Major eruption under way or about to start" }[o.color];
-    return `<h2>${esc(o.name)}</h2><p class="when">Last report ${dayOf(o.t)}</p>` + facts([["Status", mean || (o.fresh ? "Recent activity" : "Long-running activity")], ["USGS alert", o.level ? `${esc(o.level.toLowerCase())}, code ${esc((o.color || "").toLowerCase())}` : ""], ["Where", esc(o.name.includes(",") ? "" : whereIs(o.lat, o.lon))], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${link(o.url, "Full report")}</div>`;
+    return `<h2>${esc(o.name)}</h2><p class="when">Last report ${dayOf(o.t)}</p>` + facts([["Status", mean || (o.fresh ? "Recent activity" : "Long-running activity")], ["USGS alert", o.level ? `${esc(o.level.toLowerCase())}, code ${esc((o.color || "").toLowerCase())}` : ""], ["Where", esc(o.name.includes(",") ? "" : whereIs(o.lat, o.lon))], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${closeUp}${link(o.url, "Full report")}</div>`;
   }
-  if (o.type === "fire") return `<h2>${esc(o.name)}</h2><p class="when">Burning since ${dayOf(o.since)}</p>` + facts([["Burned", area(o.ha)], ["Across", esc((o.where || "").includes(",") ? o.where : "")], ["Impact", o.level === "Green" ? "Low, mostly away from people" : o.level === "Orange" ? "Medium" : "High"], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${link(o.url, "Full report")}</div>`;
-  if (o.type === "flood") return `<h2>${esc(o.name)}</h2><p class="when">Since ${dayOf(o.since)}, updated ${ago(o.t)}</p>` + facts([["Impact", o.level === "Green" ? "Low to moderate" : o.level === "Orange" ? "Serious" : "Severe"], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${link(o.url, "Full report")}</div>`;
+  if (o.type === "fire") return `<h2>${esc(o.name)}</h2><p class="when">Burning since ${dayOf(o.since)}</p>` + facts([["Burned", area(o.ha)], ["Across", esc((o.where || "").includes(",") ? o.where : "")], ["Impact", o.level === "Green" ? "Low, mostly away from people" : o.level === "Orange" ? "Medium" : "High"], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${closeUp}${link(o.url, "Full report")}</div>`;
+  if (o.type === "flood") return `<h2>${esc(o.name)}</h2><p class="when">Since ${dayOf(o.since)}, updated ${ago(o.t)}</p>` + facts([["Impact", o.level === "Green" ? "Low to moderate" : o.level === "Orange" ? "Serious" : "Severe"], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${closeUp}${link(o.url, "Full report")}</div>`;
   if (o.type === "ice") return `<h2>${esc(o.name)}</h2><p class="when">Last measured ${dayOf(o.t)}</p>` + facts([["Size", o.nm2 ? iceArea(o) : ""], ["Tracked since", dayOf(o.since)], ["Position", latlon(o.lat, o.lon)], fromHome(o)]) + `<div class="acts">${link(o.url, "Source")}</div>`;
   if (o.type === "iss") {
     const p = issAt(S.t); if (!p) return `<h2>Space station</h2><p>${FEEDS.iss.err ? "Couldn't get its orbit just now. Trying again soon." : "Loading its orbit…"}</p>`;
@@ -964,7 +1032,7 @@ function cardHtml(o) {
     return `<h2>Home: ${esc(S.home.name)}</h2><p class="when" id="wx">Checking the weather…</p>
      <label class="check"><input type="checkbox" id="aOn"${S.alert.on ? " checked" : ""}> Alert me here when there's a quake near home</label>
      <div class="pair"><label>At least <select id="aMag">${opt([2, 2.5, 3, 4, 5], S.alert.mag, x => "magnitude " + x)}</select></label><label>Within <select id="aKm">${kmChoices().map(x => `<option value="${x}"${x === nearestKm() ? " selected" : ""}>${dist(x)}</option>`).join("")}</select></label></div>
-     <div class="acts" style="margin-top:12px"><button type="button" id="aTest">Test the alert</button><button type="button" id="homeChange">Change home</button></div>
+     <div class="acts" style="margin-top:12px">${closeUp}<button type="button" id="aTest">Test the alert</button><button type="button" id="homeChange">Change home</button></div>
      <p class="note">Alerts work while this page is open. Turn on sound to hear them too.</p>
      <section class="sec"><h2>Nearby ${S.win === 1 ? "in the last 24 hours" : "this week"} <span style="color:var(--dim);font-weight:400">${near.length || ""}</span></h2>${near.slice(0, 12).map(x => row(x, x.mag.toFixed(1), place(x.place), ago(x.t, S.t))).join("") || `<p class="note">All quiet within ${dist(S.alert.km)}.</p>`}</section>
      <section class="sec"><h2>Strongest near here since 1975</h2><div id="hist"><p class="note">Looking it up…</p></div></section>`;
@@ -972,7 +1040,7 @@ function cardHtml(o) {
   if (o.type === "spot") {
     const el = sunElev(o.lat, o.lon, S.t);
     const R0 = S.miles ? 321.87 : 300, near = quakes().filter(q => kmBetween(q, o) < R0);
-    return `<h2>${esc(whereIs(o.lat, o.lon))}</h2><p class="when">${latlon(o.lat, o.lon)}</p>` + facts([["Local time", `<span id="spotT">…</span>`], ["Weather", `<span id="spotW">Checking…</span>`], ["Sun", el > 0 ? `up, ${Math.round(el)}° high` : el > -6 ? "just below the horizon" : el > -18 ? "down, twilight" : "down, fully dark"], ["Quakes", near.length ? `${plural(near.length, "quake")} within ${dist(R0)} ${S.win === 1 ? "in 24 hours" : "this week"}` : `none within ${dist(R0)} ${S.win === 1 ? "in 24 hours" : "this week"}`], fromHome(o)]) + `<div class="acts"><button type="button" id="spotHome">Make this home</button></div>`;
+    return `<h2>${esc(whereIs(o.lat, o.lon))}</h2><p class="when">${latlon(o.lat, o.lon)}</p>` + facts([["Local time", `<span id="spotT">…</span>`], ["Weather", `<span id="spotW">Checking…</span>`], ["Sun", el > 0 ? `up, ${Math.round(el)}° high` : el > -6 ? "just below the horizon" : el > -18 ? "down, twilight" : "down, fully dark"], ["Quakes", near.length ? `${plural(near.length, "quake")} within ${dist(R0)} ${S.win === 1 ? "in 24 hours" : "this week"}` : `none within ${dist(R0)} ${S.win === 1 ? "in 24 hours" : "this week"}`], fromHome(o)]) + `<div class="acts">${closeUp}<button type="button" id="spotHome">Make this home</button></div>`;
   }
   return "";
 }
@@ -989,8 +1057,8 @@ function refreshCard(force) {
 function select(o, fly = true) {
   if (!o) return; S.sel = o; S.view = "detail"; lastCard = ""; refreshCard(true); $("scroll").scrollTop = 0;
   if (o.type === "home") loadHomeExtras(); if (o.type === "spot") loadSpot(o);
-  if (o.type === "iss") { const p = issAt(S.t); if (p && fly) { flyTo(p.lat, p.lon, Math.min(S.cam.alt, 2.4), 1200); S.followNext = true; } }
-  else if (fly) { const c = o.type === "storm" ? stormAt(o, S.t) || o : o; flyTo(c.lat, c.lon, o.type === "spot" ? S.cam.alt : o.type === "home" ? .7 : clamp(S.cam.alt, .6, 1.3)); if (o.type === "quake") setTimeout(() => S.sel === o && ripple(o), calm ? 0 : 1300); }
+  if (o.type === "iss") { const p = issAt(S.t); if (p && fly) { flyTo(p.lat, p.lon, clamp(S.cam.alt, 1, 2.4), 1200); S.followNext = true; } }
+  else if (fly) { const c = o.type === "storm" ? stormAt(o, S.t) || o : o; flyTo(c.lat, c.lon, o.type === "spot" || S.cam.alt < .5 && kmBetween(c, S.cam) < S.cam.alt * KM * .4 ? S.cam.alt : o.type === "home" ? .16 : clamp(S.cam.alt, .5, 1.3)); if (o.type === "quake") setTimeout(() => S.sel === o && ripple(o), calm ? 0 : 1300); }
 }
 function back() { S.sel = null; S.view = "list"; S.follow = false; S.followNext = false; lastCard = ""; render(); }
 const WX = { 0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fog", 48: "freezing fog", 51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle", 57: "freezing drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "freezing rain", 71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains", 80: "showers", 81: "showers", 82: "heavy showers", 85: "snow showers", 86: "heavy snow showers", 95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with hail" };
@@ -1086,10 +1154,10 @@ function stopTour() { if (!S.tour) return; clearTimeout(S.tour.timer); S.tour = 
 // =====================================================================
 const drag = { on: false, pts: new Map(), moved: 0 };
 const degPerPx = () => Math.min(S.cam.alt / V.F, 1.2 / (V.F / Math.sqrt(V.d * V.d - 1))) * R2D;
-function turn(dx, dy) { const k = degPerPx(); S.cam.lon -= dx * k / Math.max(.2, Math.cos(S.cam.lat * D2R)); S.cam.lat += dy * k; dirty(); wantInset(); }
+function turn(dx, dy) { const k = degPerPx(); S.cam.lon -= dx * k / Math.max(.2, Math.cos(S.cam.lat * D2R)); S.cam.lat += dy * k; dirty(); }
 function zoom(f, x, y) {
-  stopTour(); S.fly = null; const a = x != null && !S.follow && pick(x, y); S.cam.alt = clamp(S.cam.alt * f, ALT_MIN, ALT_MAX); setView();
-  const b = a && pick(x, y); if (b) { S.cam.lat += clamp(a.lat - b.lat, -8, 8); S.cam.lon += clamp(wrap(a.lon - b.lon), -12, 12); } dirty(); wantInset();
+  stopTour(); S.fly = null; const a = x != null && !S.follow && pick(x, y); S.cam.alt = clamp(S.cam.alt * f, altMin(), ALT_MAX); setView();
+  const b = a && pick(x, y); if (b) { S.cam.lat += clamp(a.lat - b.lat, -8, 8); S.cam.lon += clamp(wrap(a.lon - b.lon), -12, 12); } dirty();
 }
 function bindGlobe() {
   const c = $("gl"), pts = drag.pts; c.style.touchAction = "none"; let vx = 0, vy = 0, last = 0, pinch = 0;
@@ -1108,7 +1176,7 @@ function bindGlobe() {
   };
   c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
   c.addEventListener("wheel", e => { e.preventDefault(); if (S.spin) setSpin(false); zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 30 : 1), -240, 240) * .0016), e.clientX, e.clientY); }, { passive: false });
-  c.addEventListener("dblclick", e => { const p = pick(e.clientX, e.clientY); if (p) flyTo(p.lat, p.lon, Math.max(ALT_MIN, S.cam.alt * .45), 700); });
+  c.addEventListener("dblclick", e => { const p = pick(e.clientX, e.clientY); if (p) flyTo(p.lat, p.lon, Math.max(altMin(), S.cam.alt * .4), 700); });
   c.addEventListener("pointerleave", () => { $("tip").hidden = true; });
 }
 let tapTimer = 0;
@@ -1139,7 +1207,7 @@ function openHelp() { renderFeeds(); $("bUnits").textContent = S.miles ? "Units:
 function renderFeeds() { $("feeds").innerHTML = Object.values(FEEDS).map(f => `<tr><td>${f.name}</td><td>${f.src}</td><td>${f.err ? `<span class="bad">Not reachable right now${f.ok ? ", last updated " + ago(f.ok) : ""}</span>` : f.ok ? "Updated " + ago(f.ok) : "Loading…"}${f === FEEDS.clouds && S.cloudDate ? `, photo from ${S.cloudDate}` : ""}${f === FEEDS.heat && S.heatDate ? `, from ${S.heatDate}` : ""}</td></tr>`).join(""); }
 function units() { S.miles = !S.miles; store.set("miles", S.miles); S.alert.km = nearestKm(); store.set("alert", S.alert); render(); if (S.sel) refreshCard(true), S.sel.type === "home" ? loadHomeExtras() : S.sel.type === "spot" && loadSpot(S.sel); if ($("help").open) openHelp(); else toast(S.miles ? "Miles and °F" : "Kilometers and °C"); }
 const DO = {
-  in: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.max(ALT_MIN, S.cam.alt * .6), 380); }, out: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.min(ALT_MAX, S.cam.alt * 1.65), 380); },
+  in: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.max(altMin(), S.cam.alt * .5), 380); }, out: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.min(ALT_MAX, S.cam.alt * 2), 380); },
   home: goHome, tour: () => S.tour ? stopTour() : startTour(), spin: () => { stopTour(); S.follow = false; setSpin(!S.spin); }, sound: () => setSound(!S.sound), clean: () => clean(true), help: openHelp
 };
 function syncSheet() { const on = document.body.classList.contains("sheet"); $("sheetBtn").textContent = on ? "Less" : "More"; $("sheetBtn").setAttribute("aria-expanded", String(on)); layout(); }
@@ -1151,6 +1219,7 @@ function bindUI() {
     const b = e.target.closest("button"); if (!b) return; stopTour();
     if (b.dataset.ev) return select(findEv(b.dataset.ev)); if (b.dataset.more) { S.open[b.dataset.more] = !S.open[b.dataset.more]; return render(); }
     if (b.dataset.ripple != null) { ripple(S.sel); note(S.sel.mag); return; }
+    if (b.dataset.close != null) { const o = S.sel; return flyTo(o.lat, o.lon, o.type === "volcano" ? .006 : o.type === "home" || o.type === "spot" ? (inUS(o.lat, o.lon) ? .0012 : .004) : .012, 2600); }
     if (b.dataset.follow != null) { S.follow = !S.follow; S.followNext = false; S.fly = null; setSpin(false); return refreshCard(true); }
     if (b.id === "back") back(); else if (b.id === "qSort") { S.qSort = S.qSort === "new" ? "big" : "new"; render(); } else if (b.id === "useLoc") useLocation(); else if (b.id === "aTest") showAlert(null, true, true);
     else if (b.id === "homeChange") { S.home = null; store.set("home", null); back(); $("homeForm").q.focus(); } else if (b.id === "spotHome") setHome({ lat: +S.sel.lat.toFixed(2), lon: +S.sel.lon.toFixed(2), name: whereIs(S.sel.lat, S.sel.lon) });
@@ -1192,15 +1261,16 @@ function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (now - lastT) / 1000 || 0); lastT = now;
   stepTime(dt); stepCamera(now, dt);
   if (S.followNext && !S.fly) { S.followNext = false; S.follow = true; refreshCard(true); }
-  if (G.box && G.kIn < 1) { G.kIn = Math.min(1, G.kIn + dt * 2.5); glDirty = true; }
+  { const l = Z.slots[Z.top]; if (l.box && l.k < 1 && l.done > 0) { l.k = Math.min(1, l.k + dt * 3); glDirty = true; } }
   if (now - lastSun > 20000) { lastSun = now; glDirty = true; }
   const moved = glDirty || linesDirty; if (linesDirty) setView();
-  if (glDirty) { drawGL(); glDirty = false; if (!S.fly && S.cam.alt < 1.1 && !drag.on && !S.vel) { if (!S.spin && !S.follow && insetPos !== S.cam.lat + "," + S.cam.lon + "," + S.cam.alt) { insetPos = S.cam.lat + "," + S.cam.lon + "," + S.cam.alt; wantInset(); } } }
+  if (glDirty) { drawGL(); glDirty = false; }
+  const at = `${S.cam.lat.toFixed(6)},${S.cam.lon.toFixed(6)},${S.cam.alt.toFixed(6)},${V.w},${V.h},${S.borders}`; // once the view holds still, fetch sharper ground
+  if (at !== Z.seen) { Z.seen = at; Z.moved = now; Z.asked = false; credit(); } else if (!Z.asked && now - Z.moved > 140) { Z.asked = true; sharpen(); }
   if (linesDirty) { drawLines(); linesDirty = false; }
   if (moved || now - lastFx > 32) { lastFx = now; drawFx(now); }
   if (now - lastSec > (S.playing ? 120 : 1000)) { lastSec = now; syncTime(); if (S.playing && now - lastList > 1000) { lastList = now; render(); } if (S.view === "detail" && S.sel && S.sel.type === "iss") refreshCard(); }
 }
-let insetPos = "";
 addEventListener("DOMContentLoaded", async () => {
   unpackShapes(); borderLines = unpackLines(DATA.geo.borders); stateLines = unpackLines(DATA.geo.states);
   bindUI(); bindGlobe(); setSpin(S.spin); render();
