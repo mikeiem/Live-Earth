@@ -13,7 +13,7 @@
 <style>
 /* Sister app to Look Up: black sky, white labels, LED-yellow readouts. The globe is the page. */
 :root{color-scheme:dark;--bg:#03050b;--panel:#0b0f1c;--line:#1e2741;--edge:#39425e;--ink:#eef2ff;--dim:#9aa5c3;--val:#ffff80;
---quake:#ff6b52;--volcano:#ff9a3d;--storm:#7cc4ff;--fire:#ffcf4a;--flood:#4fd6d0;--ice:#d5e8ff;--iss:#ffff80;--aurora:#4dffa6;--cloud:#c9d2e6}
+--quake:#ff6b52;--volcano:#ff9a3d;--storm:#7cc4ff;--fire:#ffcf4a;--flood:#4fd6d0;--ice:#d5e8ff;--iss:#ffff80;--aurora:#4dffa6;--cloud:#c9d2e6;--sight:#ff9ad5}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none}
@@ -127,6 +127,7 @@ body.idle #exitClean{opacity:0}
  h1{font-size:22px}
  #now{grid-column:1/-1;margin:2px 0 0;font-size:15px}
  #sheetBtn{display:block;min-height:40px}
+ body.sighting #now{display:none}
  #scroll{padding:0 16px 20px}
  #chips{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding-right:16px;scrollbar-width:none}
  #chips::-webkit-scrollbar{display:none}
@@ -144,6 +145,7 @@ body.idle #exitClean{opacity:0}
 }
 /* Phone held sideways */
 @media (max-height:520px){
+ body.sighting #now{display:none}
  #app{grid-template-columns:290px minmax(0,1fr)}
  .top{padding:10px 14px}h1{font-size:22px}#now{font-size:15px;margin-top:4px}
  #scroll{padding:0 14px 16px}.big{font-size:44px}
@@ -183,6 +185,7 @@ body.idle #exitClean{opacity:0}
   <button type="button" data-do="out" title="Zoom out (−)" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
   <button type="button" data-do="home" title="Go home (H)" aria-label="Go to my home"><svg viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5M6.500 10v9.500h11V10"/></svg></button>
   <button type="button" data-do="tour" id="bTour" title="Guided tour (T)" aria-label="Guided tour" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z"/></svg></button>
+  <button type="button" data-do="sights" class="wide" title="Cool sights from the sky (S)" aria-label="Cool sights from the sky"><svg viewBox="0 0 24 24"><path d="m12 3.500 2.600 5.600 6.100.7-4.500 4.200 1.200 6.100L12 17l-5.400 3.100 1.200-6.100-4.500-4.200 6.100-.7z"/></svg></button>
   <button type="button" data-do="spin" id="bSpin" class="wide" title="Slow spin (R)" aria-label="Slow spin" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.600-5.900M20 3.500V8h-4.500"/></svg></button>
   <button type="button" data-do="sound" id="bSound" title="Sound (M)" aria-label="Sound" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></svg></button>
   <button type="button" data-do="clean" class="wide" title="Just the planet (C)" aria-label="Just the planet, hide everything else"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
@@ -206,6 +209,7 @@ body.idle #exitClean{opacity:0}
     <tr><td>Green glow</td><td>Where northern and southern lights are likely right now</td></tr>
     <tr><td>Clouds</td><td>Real satellite photos, from yesterday. The far north goes missing in winter because the Sun never rises there.</td></tr>
     <tr><td>Dark side</td><td>Night, right now, with city lights</td></tr>
+    <tr><td>Pink stars</td><td>Cool sights from the sky. They appear when you open the sights list.</td></tr>
     <tr><td>Up close</td><td>Clouds and night clear away so you can see the ground in daylight. The photos are sharpest in the United States, where you can make out buildings. They're a few years old, not live.</td></tr>
   </table>
   <h3>Keyboard</h3>
@@ -215,6 +219,8 @@ body.idle #exitClean{opacity:0}
     <tr><td>Space</td><td>Replay the last 24 hours or 7 days</td></tr>
     <tr><td>L</td><td>Back to live</td></tr>
     <tr><td>T</td><td>Guided tour of what's happening</td></tr>
+    <tr><td>S</td><td>Cool sights from the sky</td></tr>
+    <tr><td>N and P</td><td>Next and previous sight</td></tr>
     <tr><td>H</td><td>Go home</td></tr>
     <tr><td>I</td><td>Follow the space station</td></tr>
     <tr><td>R</td><td>Slow spin on or off</td></tr>
@@ -273,7 +279,62 @@ const LAYERS = [
   { id: "aurora", name: "Aurora", c: "--aurora" }, { id: "cloud", name: "Clouds", c: "--cloud" },
   { id: "ice", name: "Icebergs", c: "--ice" }
 ];
-const COL = {}; { const cs = getComputedStyle(document.documentElement); for (const l of LAYERS) COL[l.id] = cs.getPropertyValue(l.c).trim(); }
+// Sights: name | where | lat | lon | how many km the picture shows | story. "#" starts a group.
+const SIGHTS = []; { let group = ""; for (const l of `# Weird and wonderful
+Guitar made of trees|Argentina|-33.8678|-63.9847|2.3|A farmer planted more than 7,000 trees in the shape of a guitar in memory of his wife, who loved the instrument. It's about two thirds of a mile long.
+Giant lips|Darfur, Sudan|12.3710|23.3226|1.6|A pair of lips pouting at the sky. They're really a low rocky hill, and about 3,000 feet from corner to corner.
+Heart-shaped island|Galešnjak, Croatia|43.9783|15.3835|2|Nobody lives here and nobody carved it. It's one of the most perfect natural hearts on Earth, also known as Lovers' Island.
+Mystery lines in the desert|Gansu, China|40.4521|93.7421|3.2|This jagged pattern had the internet guessing in 2011. The best explanation: a giant eye chart for testing the cameras on satellites.
+Marree Man|South Australia|-29.5330|137.4680|6.5|A hunter more than 2 miles tall, scratched into the desert. A pilot spotted him in 1998, and nobody has ever proved who made him.
+Mickey Mouse solar farm|Walt Disney World, Florida|28.3738|-81.5624|.7|Thousands of solar panels in the world's most famous ears, right beside Epcot.
+A rancher's giant name|Smithville, Texas|30.0823|-97.1424|5.4|A landowner named Luecke left his trees standing in the shape of his name. It's nearly 3 miles long, and NASA has used it to test how sharp its cameras are.
+Area 51|Nevada|37.2400|-115.8111|9|The most famous secret base in the world. The CIA didn't officially admit it existed until 2013. No aliens visible at this zoom.
+Airplane boneyard|Tucson, Arizona|32.1530|-110.8330|1.5|Where military planes go to retire. Thousands of them are parked in neat rows, because the dry desert air keeps rust away.
+Burning Man's ghost city|Black Rock Desert, Nevada|40.7864|-119.2065|6|Every summer tens of thousands of people build a city here, then take it all away. This photo caught its streets still printed in the dust.
+Miami's nude beach|Haulover Beach, Florida|25.9070|-80.1210|.9|The north end of Haulover has been officially clothing-optional since the 1990s. From up here everybody is just a dot, so this is as cheeky as it gets.
+The Tomb|Runit Island, Marshall Islands|11.5526|162.3473|1.9|This concrete lid covers radioactive waste from American nuclear tests, packed into a bomb crater. The dark blue circle beside it is another crater.
+The biggest American bomb|Bikini Atoll, Marshall Islands|11.6979|165.2740|5.5|The round blue bite out of this reef was made in a split second by the Castle Bravo nuclear test in 1954. It's more than a mile wide.
+Underwater waterfall|Le Morne, Mauritius|-20.4740|57.3090|6|It looks like the ocean is pouring down a drain. It's an illusion: sand and silt sliding off the edge of a shallow shelf into deep water.
+Giant diamond hole|Mirny, Russia|62.5290|113.9935|3.6|The Mir diamond mine is over 1,700 feet deep, right at the edge of town. There's now a green lake at the bottom.
+# Shapes people made
+The Palm|Dubai|25.1190|55.1315|8.4|A palm tree built from sand in the open sea, with thousands of homes along its fronds.
+The World|Dubai|25.2250|55.1640|10.5|About 300 man-made islands laid out as a map of the world. Most of them are still empty.
+Giant red star|Ferrari World, Abu Dhabi|24.4837|54.6072|2.4|A theme park for car lovers, all under one enormous Ferrari-red roof.
+Fish and horseshoes|Durrat Al Bahrain|25.8355|50.6060|6.6|A whole resort town on man-made islands, some shaped like fish and some like horseshoes.
+Nine-pointed star town|Palmanova, Italy|45.9050|13.3100|2.6|A fortress town drawn as a perfect star in 1593, so its defenders could cover every wall. People still live in it.
+Airplane-shaped capital|Brasília, Brazil|-15.7950|-47.8850|17|Built from nothing and opened in 1960. From above, Brazil's capital looks like an airplane or a bird with spread wings.
+Blocks with the corners cut off|Barcelona, Spain|41.3920|2.1630|2.8|Barcelona's famous grid from the 1850s. The clipped corners let in light and gave streetcars room to turn.
+Mirror sunflower|Crescent Dunes, Nevada|38.2389|-117.3636|3.8|More than 10,000 mirrors in a circle, all built to aim sunlight at one tall tower and make electricity.
+Apple's spaceship|Cupertino, California|37.3349|-122.0090|.95|Apple's headquarters is a glass ring almost a mile around, with an orchard in the middle.
+The Pentagon|Arlington, Virginia|38.8710|-77.0559|.95|Five sides, five floors and five rings of offices. It has more than 17 miles of hallways.
+Fort in the middle of the sea|Dry Tortugas, Florida|24.6285|-82.8732|.9|Fort Jefferson was built from about 16 million bricks, some 70 miles past Key West. It was never finished.
+Crop circles, the real kind|Kansas|37.8500|-100.9000|16|No aliens needed. Long watering arms swing around a center point, painting perfect green circles across the plains.
+Electric blue ponds|Moab, Utah|38.4830|-109.6830|4|Workers pump salty water up from deep underground to harvest potash for fertilizer. Blue dye helps the sun dry the ponds faster.
+Las Vegas pyramid|Luxor Hotel, Nevada|36.0955|-115.1761|.75|A 30-story black glass pyramid on the Strip. The beam from its tip is one of the strongest lights on Earth.
+The launch pad to the Moon|Pad 39A, Florida|28.6083|-80.6041|1.2|Apollo 11 left for the Moon from this spot in 1969. Rockets still fly from it today.
+The world's biggest building|Boeing, Everett, Washington|47.9250|-122.2720|2.2|Boeing's jet factory holds more space inside than any other building on Earth. Look for the row of new jets below it.
+# History from above
+Pyramids of Giza|Egypt|29.9765|31.1318|1.9|About 4,500 years old, and still easy to spot from space. The city of Cairo comes right up to their feet.
+Angkor Wat|Cambodia|13.4125|103.8670|2.6|The largest religious monument in the world, surrounded by a moat more than 3 miles around.
+The Forbidden City|Beijing, China|39.9163|116.3910|2|Home to China's emperors for about 500 years. Ordinary people could be put to death for walking in.
+Venice|Italy|45.4370|12.3380|6.5|More than 100 little islands stitched together by bridges. The Grand Canal draws a backwards S through the middle.
+Statue of Liberty|New York|40.6892|-74.0445|.6|From above you can see the secret at her feet: she stands on an old star-shaped army fort.
+USS Arizona|Pearl Harbor, Hawaii|21.3649|-157.9500|.5|The white memorial rests across the sunken battleship, lost with 1,177 of its crew on December 7, 1941. Look closely for the ship under the water.
+# Nature showing off
+Eye of the Sahara|Mauritania|21.1240|-11.4020|50|A bullseye about 25 miles wide. It isn't a crater: it's a dome of rock that wind and water have sliced down to its rings.
+Rainbow hot spring|Yellowstone, Wyoming|44.5251|-110.8382|.6|Grand Prismatic Spring is wider than a football field is long. The colors are living things that each like a different temperature.
+Meteor Crater|Arizona|35.0272|-111.0228|2.5|About 50,000 years ago a chunk of iron from space hit here at tens of thousands of miles an hour. The hole is three quarters of a mile wide.
+Great Blue Hole|Belize|17.3160|-87.5350|2.4|A cave from the Ice Age whose roof fell in before the sea rose over it. It's about 400 feet deep.
+Eye of Quebec|Canada|51.3800|-68.7000|125|An asteroid hit here about 214 million years ago. Today the scar is a ring-shaped lake around a huge round island.
+Uluru|Australia|-25.3445|131.0369|6.5|One giant red rock, taller than the Eiffel Tower and sacred to the Anangu people.
+Pink lake|Lake Hillier, Australia|-34.0950|123.2030|3|A lake as pink as a milkshake, right beside the blue ocean. Tiny salt-loving microbes give it the color.
+Bora Bora|French Polynesia|-16.5000|-151.7400|14.5|An old volcano slowly sinking into the sea, leaving a ring of coral and the bluest water you'll ever see.
+Perfect circle forest|Mount Taranaki, New Zealand|-39.2968|174.0634|26|A volcano inside an almost perfect circle of trees. The line is the edge of the national park, with farms right up against it.
+Ring of platinum|Kondyor, Russia|57.5850|134.6500|14|It looks like a crater, but it's the worn-down stump of melted rock that rose from below. Miners find platinum crystals here.
+Lakes in the Sahara|Ounianga, Chad|19.0360|20.5050|13|It almost never rains here. Ancient water from under the desert keeps these lakes alive, with sand blowing through them in stripes.
+A lake in a volcano in a lake|Taal, Philippines|14.0100|120.9900|33|Taal is a small but dangerous volcano sitting in a lake, with a green lake of its own inside. It last had a big eruption in 2020.
+Horseshoe Bend|Arizona|36.8810|-111.5190|1.7|The Colorado River makes a U-turn around a wall of rock, about 1,000 feet below the rim.`.split("\n")) { if (l[0] === "#") { group = l.slice(2); continue; } const [name, where, lat, lon, km, text] = l.split("|"); SIGHTS.push({ type: "sight", id: "sight" + SIGHTS.length, n: SIGHTS.length + 1, group, name, where, lat: +lat, lon: +lon, km: +km, alt: +km / 3353, text }); } }
+const COL = {}; { const cs = getComputedStyle(document.documentElement); for (const l of LAYERS) COL[l.id] = cs.getPropertyValue(l.c).trim(); COL.sight = cs.getPropertyValue("--sight").trim(); }
 const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const S = {
   layers: Object.assign({ quake: true, volcano: true, storm: true, fire: true, flood: true, iss: true, aurora: true, cloud: true, ice: false }, store.get("layers", {})),
@@ -571,7 +632,11 @@ const SRC = {
 };
 const merc = lat => Math.atanh(Math.sin(clamp(lat, -85, 85) * D2R));
 const inUS = (la, lo) => (la > 24 && la < 49.5 && lo > -125 && lo < -66.5) || (la > 18.5 && la < 22.5 && lo > -160.6 && lo < -154.6) || (la > 17.6 && la < 18.6 && lo > -67.4 && lo < -64.5) || (la > 54 && la < 71.5 && lo > -169 && lo < -130);
-const altMin = () => inUS(S.cam.lat, S.cam.lon) ? 0.0006 : 0.0022;
+const altMin = () => { // how close you can get: closer in the US, and closer still beside one of the sights
+  const c = S.cam; let m = inUS(c.lat, c.lon) ? 0.0006 : 0.0022;
+  for (const o of SIGHTS) if (o.alt < m && Math.abs(o.lat - c.lat) < .3) m = Math.min(m, Math.max(o.alt * .7, Math.hypot(o.lat - c.lat, wrap(o.lon - c.lon) * Math.cos(c.lat * D2R)) * D2R * .5));
+  return m;
+};
 const Z = { top: 0, job: 0, busy: false, seen: "", moved: 0, slots: ["tA", "tB"].map(tex => ({ tex, box: null, k: 0, cv: document.createElement("canvas") })) };
 const missing = new Set(), tiles = new Map(), TILE_KEEP = innerWidth > 820 ? 360 : 140;
 // The name tiles also carry orange border lines, even out at sea: keep the words, drop the lines
@@ -725,15 +790,21 @@ function drawFx(now) {
   const add = (p, r, o) => hits.push({ x: p.x, y: p.y, r, o });
   const on = p => p && p.vis && p.x > -40 && p.y > -40 && p.x < V.w + 40 && p.y < V.h + 40;
   const zoomR = clamp(1.25 - S.cam.alt * .07, .8, 1.25), isSel = o => S.sel && S.sel.id === o.id;
-  if (S.home) { const p = proj(S.home.lat, S.home.lon); if (on(p)) { g.lineWidth = 5; g.strokeStyle = "rgba(0,0,0,.6)"; g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke(); add(p, 9, { type: "home", id: "home" }); } }
+  const sights = S.view === "sights" || S.sel && S.sel.type === "sight", quiet = sights && S.cam.alt < .06; // nothing drawn over a sight up close
+  if (sights) for (const o of SIGHTS) {
+    if (S.cam.alt < o.alt * 5) continue; const p = proj(o.lat, o.lon); if (!on(p)) continue; const r = isSel(o) ? 11 : 8;
+    g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, d = i % 2 ? r * .45 : r; g.lineTo(p.x + d * Math.cos(a), p.y + d * Math.sin(a)); } g.closePath();
+    g.lineWidth = 3.5; g.lineJoin = "round"; g.strokeStyle = "rgba(0,0,0,.75)"; g.stroke(); g.fillStyle = COL.sight; g.fill(); add(p, 11, o);
+  }
+  if (S.home && !quiet) { const p = proj(S.home.lat, S.home.lon); if (on(p)) { g.lineWidth = 5; g.strokeStyle = "rgba(0,0,0,.6)"; g.beginPath(); g.arc(p.x, p.y, 6, 0, 7); g.stroke(); g.lineWidth = 2.5; g.strokeStyle = "#fff"; g.stroke(); add(p, 9, { type: "home", id: "home" }); } }
   for (const [k, list] of [["fire", S.fire], ["flood", S.flood], ["ice", S.ice], ["volcano", S.volcano]]) {
-    if (!S.layers[k]) continue;
+    if (!S.layers[k] || sights) continue;
     for (const o of list) {
       const p = proj(o.lat, o.lon); if (!on(p)) continue; const r = (k === "fire" ? 5 : k === "volcano" ? (o.fresh ? 8 : 5.500) : 7) * zoomR;
       g.globalAlpha = k === "volcano" && !o.fresh ? .75 : 1; glyph(g, k, p.x, p.y, r); g.globalAlpha = 1; add(p, r, o);
     }
   }
-  if (S.layers.quake) for (const q of S.qList) { // weakest first, so strong ones end up on top
+  if (S.layers.quake && !sights) for (const q of S.qList) { // weakest first, so strong ones end up on top
     if (!inWin(q) || (q.mag < 2.5 && S.cam.alt > .9 && !(live - q.t < HOUR))) continue;
     const p = projV(...q.v); if (!on(p)) continue;
     const age = t - q.t, r = qRadius(q.mag) * zoomR, c = age < HOUR ? "255,82,66" : age < DAY ? "255,150,64" : "255,226,140", a = age < DAY ? 1 : .8;
@@ -747,7 +818,7 @@ function drawFx(now) {
     const w = ripples[i], k = (now - w.born) / (900 + w.mag * 260); if (k >= 1) { ripples.splice(i, 1); continue; }
     ringOnGlobe(g, w, (1.2 + w.mag ** 2 * .42) * k, `rgba(255,140,90,${.95 * (1 - k)})`, 2.5);
   }
-  if (S.layers.storm) for (const s of S.storm) {
+  if (S.layers.storm && !sights) for (const s of S.storm) {
     const c = stormAt(s, t); if (!c) continue;
     if (s.track) {
       g.lineWidth = 2; g.strokeStyle = "rgba(124,196,255,.75)"; g.beginPath(); let pen = false;
@@ -765,7 +836,7 @@ function drawFx(now) {
     g.setLineDash([]); const p = proj(at.lat, at.lon, 1 + at.km / KM);
     if (on(p)) { glyph(g, "iss", p.x, p.y, 11); label(g, "Space station", p.x + 20, p.y, COL.iss); add(p, 16, { type: "iss", id: "iss" }); }
   }
-  if (S.sel && S.sel.type !== "iss" && S.sel.lat != null) {
+  if (S.sel && S.sel.type !== "iss" && S.sel.lat != null && !(S.sel.type === "sight" && S.cam.alt < S.sel.alt * 5)) {
     const c = S.sel.type === "storm" ? stormAt(S.sel, t) : S.sel, p = c && proj(c.lat, c.lon);
     if (on(p)) { const r = (S.sel.type === "quake" ? qRadius(S.sel.mag) * zoomR : 13) + 7; g.lineWidth = 2; g.strokeStyle = "#fff"; g.beginPath(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + .4; g.moveTo(p.x + r * Math.cos(a), p.y + r * Math.sin(a)); g.arc(p.x, p.y, r, a, a + .77); } g.stroke(); }
   }
@@ -953,6 +1024,23 @@ function sections() {
   return out;
 }
 const iceArea = i => S.miles ? `${nf(i.nm2 * 1.3243)} square miles` : `${nf(i.nm2 * 3.4299)} km²`;
+const star = '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="m12 2.500 2.900 6.300 6.900.8-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.8z"/></svg>';
+const sightsRow = () => `<section class="sec"><button type="button" class="row" data-sights><span class="k" style="color:${COL.sight}">${star}</span><span><span class="t">${SIGHTS.length} cool sights from the sky</span><span class="s">Weird, beautiful and all real</span></span></button></section>`;
+function showSights() { // the whole list
+  S.sel = null; S.view = "sights"; S.follow = S.followNext = false; lastCard = ""; let group = "";
+  $("scroll").innerHTML = `<div class="card"><button type="button" class="mini" id="back" style="margin:12px 0 10px">← Back to everything</button><h2>${SIGHTS.length} cool sights from the sky</h2><p class="when">Pick one and dive in. They're also the stars on the globe.</p><div class="acts"><button type="button" class="go" data-play>Play them all</button><button type="button" data-lucky>Surprise me</button></div></div>` +
+    SIGHTS.map(o => (o.group !== group ? `${group ? "</section>" : ""}<section class="sec"><h2>${group = o.group}</h2>` : "") + row(o, o.n, o.name, o.where)).join("") + "</section>";
+  $("scroll").scrollTop = S.sightTop || 0; sighting(); dirty();
+}
+function openSights() { stopTour(); S.sightTop = 0; if (S.view !== "sights") showSights(); if ($("sheetBtn").offsetParent) { document.body.classList.add("sheet"); syncSheet(); } S.fly = null; if (S.cam.alt < 1.5) flyTo(S.cam.lat, S.cam.lon, 2.6, 1400); }
+function goSight(o) {
+  if (S.view === "sights") S.sightTop = $("scroll").scrollTop; if (!S.live) setLive();
+  if (document.body.classList.contains("sheet")) { document.body.classList.remove("sheet"); syncSheet(); }
+  select(o, false); flyTo(o.lat, o.lon, o.alt, 2800);
+}
+const sighting = () => document.body.classList.toggle("sighting", S.view === "sights" || !!S.sel && S.sel.type === "sight");
+const nextSight = (d = 1) => goSight(SIGHTS[((S.sel && S.sel.type === "sight" ? S.sel.n - 1 + d : d > 0 ? 0 : -1) + SIGHTS.length) % SIGHTS.length]);
+function luckySight() { if (!S.deck || !S.deck.length) S.deck = SIGHTS.map(o => [Math.random(), o]).sort((a, b) => a[0] - b[0]).map(x => x[1]); const o = S.deck.pop(); goSight(o === S.sel && S.deck.length ? S.deck.pop() : o); }
 function homeBlock() {
   if (!S.home) return `<section class="sec"><h2>Watch the ground near home</h2><p class="note">Set your home to see quakes near you and get an alert here when one happens.</p><form id="homeForm" class="homeRow"><input name="q" placeholder="City or ZIP code" aria-label="City or ZIP code" autocomplete="off"><button class="go">Set home</button></form><div class="homeRow"><button type="button" id="useLoc">Use my location</button></div></section>`;
   const n = quakes().filter(q => kmBetween(q, S.home) <= S.alert.km), w = S.win === 1 ? "in the last 24 hours" : "this week";
@@ -966,10 +1054,10 @@ function renderNow() {
   $("now").innerHTML = h;
 }
 function render() {
-  renderNow(); renderChips(); if (S.view === "detail") return refreshCard();
+  renderNow(); renderChips(); if (S.view === "detail") return refreshCard(); if (S.view === "sights") return;
   const f = $("homeForm"); if (f && f.contains(document.activeElement)) return; // don't wipe what's being typed
   const top = $("scroll").scrollTop;
-  $("scroll").innerHTML = homeBlock() + sections().map(s => {
+  $("scroll").innerHTML = sightsRow() + homeBlock() + sections().map(s => {
     const all = S.open[s.id], show = all ? s.rows.slice(0, 200) : s.rows.slice(0, s.id === "quake" ? 8 : 4);
     const body = show.join("") || `<p class="note">${s.busy.err ? "Couldn't load this just now. Trying again soon." : s.busy.ok ? s.none || "None in this time." : "Loading…"}</p>`;
     return `<section class="sec"><header><h2>${s.name} <span>${s.n || ""}</span></h2>${s.sort ? `<button type="button" class="mini" id="qSort">${S.qSort === "new" ? "Newest first" : "Strongest first"}</button>` : ""}</header>${body}${s.rows.length > show.length || all ? `<button type="button" class="mini" data-more="${s.id}" style="margin-top:8px">${all ? "Show fewer" : `Show all ${s.rows.length}`}</button>` : ""}</section>`;
@@ -992,7 +1080,7 @@ function toggleLayer(id) {
 function findEv(id) {
   if (id === "home") return S.home ? { type: "home", id: "home", lat: S.home.lat, lon: S.home.lon } : null;
   if (id === "iss") return { type: "iss", id: "iss" };
-  return S.quakes.get(id) || [...S.storm, ...S.volcano, ...S.fire, ...S.flood, ...S.ice].find(x => x.id === id);
+  return S.quakes.get(id) || [...S.storm, ...S.volcano, ...S.fire, ...S.flood, ...S.ice, ...SIGHTS].find(x => x.id === id);
 }
 const facts = l => `<dl>${l.filter(x => x && x[1]).map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join("")}</dl>`;
 const link = (u, s) => safeUrl(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${s}</a>` : "";
@@ -1000,6 +1088,7 @@ const fromHome = o => S.home ? ["From home", dist(kmBetween(o, S.home))] : null;
 function category(kt) { return kt >= 137 ? "Category 5" : kt >= 113 ? "Category 4" : kt >= 96 ? "Category 3" : kt >= 83 ? "Category 2" : kt >= 64 ? "Category 1" : kt >= 34 ? "Tropical storm strength" : "Tropical depression"; }
 const closeUp = '<button type="button" data-close>See it up close</button>';
 function cardHtml(o) {
+  if (o.type === "sight") return `<h2>${esc(o.name)}</h2><p class="when">${esc(o.where)}</p><p>${esc(o.text)}</p><div class="acts"><button type="button" data-lucky>Surprise me</button>${link(`https://www.google.com/maps/@${o.lat},${o.lon},${Math.round(o.km * 1000)}m/data=!3m1!1e3`, "Open in Google Maps")}</div>` + facts([["Sight", `${o.n} of ${SIGHTS.length}`], ["Position", latlon(o.lat, o.lon)], fromHome(o)]);
   if (o.type === "quake") {
     const km = S.home && kmBetween(o, S.home), min = km && km / 3.5 / 60, felt = km && km < 40 * 2 ** (o.mag - 2.2);
     const deep = o.depth < 70 ? "shallow, so it shakes harder" : o.depth < 300 ? "medium depth" : "very deep";
@@ -1050,17 +1139,17 @@ let lastCard = "";
 function refreshCard(force) {
   const o = S.sel; if (!o) return; if (!force && (o.type === "home" || o.type === "spot")) return; // these hold form fields and looked-up answers
   if (o.type !== "home" && o.type !== "spot" && o.type !== "iss") { const f = findEv(o.id); if (f) S.sel = f; }
-  const h = `<div class="card"><button type="button" class="mini" id="back" style="margin:12px 0 10px">← Back to everything</button>${cardHtml(S.sel)}</div>`;
+  const sight = S.sel.type === "sight", h = `<div class="card"><div class="acts" style="margin:12px 0 10px"><button type="button" class="mini" id="back">← ${sight ? "All sights" : "Back to everything"}</button>${sight ? '<button type="button" class="mini" data-next="-1">Previous</button><button type="button" class="mini go" data-next="1">Next</button>' : ""}</div>${cardHtml(S.sel)}</div>`;
   if (h === lastCard && !force) return; const keep = document.activeElement && $("scroll").contains(document.activeElement) ? [...$("scroll").querySelectorAll("button,a")].indexOf(document.activeElement) : -1;
   lastCard = h; $("scroll").innerHTML = h; if (keep >= 0) $("scroll").querySelectorAll("button,a")[keep]?.focus();
 }
 function select(o, fly = true) {
-  if (!o) return; S.sel = o; S.view = "detail"; lastCard = ""; refreshCard(true); $("scroll").scrollTop = 0;
+  if (!o) return; if (o.type === "sight" && fly) return goSight(o); S.sel = o; S.view = "detail"; sighting(); lastCard = ""; refreshCard(true); $("scroll").scrollTop = 0;
   if (o.type === "home") loadHomeExtras(); if (o.type === "spot") loadSpot(o);
   if (o.type === "iss") { const p = issAt(S.t); if (p && fly) { flyTo(p.lat, p.lon, clamp(S.cam.alt, 1, 2.4), 1200); S.followNext = true; } }
   else if (fly) { const c = o.type === "storm" ? stormAt(o, S.t) || o : o; flyTo(c.lat, c.lon, o.type === "spot" || S.cam.alt < .5 && kmBetween(c, S.cam) < S.cam.alt * KM * .4 ? S.cam.alt : o.type === "home" ? .16 : clamp(S.cam.alt, .5, 1.3)); if (o.type === "quake") setTimeout(() => S.sel === o && ripple(o), calm ? 0 : 1300); }
 }
-function back() { S.sel = null; S.view = "list"; S.follow = false; S.followNext = false; lastCard = ""; render(); }
+function back() { if (S.sel && S.sel.type === "sight") return showSights(); S.sel = null; S.view = "list"; S.follow = false; S.followNext = false; lastCard = ""; sighting(); render(); }
 const WX = { 0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "cloudy", 45: "fog", 48: "freezing fog", 51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle", 57: "freezing drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "freezing rain", 71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains", 80: "showers", 81: "showers", 82: "heavy showers", 85: "snow showers", 86: "heavy snow showers", 95: "thunderstorms", 96: "thunderstorms with hail", 99: "thunderstorms with hail" };
 async function weather(lat, lon) {
   const d = await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,weather_code,wind_speed_10m&timezone=auto`, 15000), c = d.current;
@@ -1142,11 +1231,14 @@ function tourStops() {
   return o;
 }
 function tourStep() {
-  if (!S.tour) return; const stops = tourStops(); if (!stops.length) { stopTour(); return toast("Still loading. Try the tour in a moment."); }
+  if (!S.tour) return;
+  if (S.tour.sights) { const o = SIGHTS[S.tour.i++ % SIGHTS.length]; goSight(o); $("caption").textContent = `${o.name}, ${o.where}`; S.tour.timer = setTimeout(tourStep, 12000); return; }
+  const stops = tourStops(); if (!stops.length) { stopTour(); return toast("Still loading. Try the tour in a moment."); }
   const [o, s] = stops[S.tour.i++ % stops.length]; S.tour.go = true; S.cam.alt = Math.max(S.cam.alt, .9); select(o); S.tour.go = false;
   if (S.fly) S.fly.alt = o.type === "iss" ? 1.9 : 1.05; $("caption").textContent = s; S.tour.timer = setTimeout(tourStep, 9500);
 }
 function startTour() { if (!S.live) setLive(); S.tour = { i: 0 }; $("bTour").setAttribute("aria-pressed", "true"); tourStep(); }
+function playSights() { stopTour(); S.tour = { i: 0, sights: true }; $("bTour").setAttribute("aria-pressed", "true"); tourStep(); }
 function stopTour() { if (!S.tour) return; clearTimeout(S.tour.timer); S.tour = null; $("caption").textContent = ""; $("bTour").setAttribute("aria-pressed", "false"); }
 
 // =====================================================================
@@ -1183,11 +1275,11 @@ let tapTimer = 0;
 function tap(e) {
   stopTour(); const o = hitAt(e.clientX, e.clientY, e.pointerType === "mouse" ? 9 : 20); clearTimeout(tapTimer);
   if (o) return select(findEv(o.id) || o); const p = pick(e.clientX, e.clientY);
-  if (!p) { if (S.view === "detail") back(); return; }
+  if (!p) { if (S.view !== "list") back(); return; }
   tapTimer = setTimeout(() => { setSpin(false); S.follow = false; select({ type: "spot", id: "spot" + Date.now(), ...p }, false); }, 280); // wait, in case it's a double-click
 }
 function tipFor(o) {
-  if (o.type === "quake") return [`Magnitude ${o.mag.toFixed(1)}`, `${place(o.place)}, ${ago(o.t, S.t)}`]; if (o.type === "storm") return [o.name, stormSub(o)]; if (o.type === "volcano") return [o.name, volcSub(o)];
+  if (o.type === "sight") return [o.name, o.where]; if (o.type === "quake") return [`Magnitude ${o.mag.toFixed(1)}`, `${place(o.place)}, ${ago(o.t, S.t)}`]; if (o.type === "storm") return [o.name, stormSub(o)]; if (o.type === "volcano") return [o.name, volcSub(o)];
   if (o.type === "fire") return [o.name, area(o.ha)]; if (o.type === "flood") return [o.name, "since " + dayOf(o.since)]; if (o.type === "ice") return [o.name, o.nm2 ? iceArea(o) : ""];
   if (o.type === "iss") { const p = issAt(S.t); return ["Space station", "over " + whereThe(p.lat, p.lon)]; } return ["Home", S.home ? S.home.name : ""];
 }
@@ -1208,7 +1300,7 @@ function renderFeeds() { $("feeds").innerHTML = Object.values(FEEDS).map(f => `<
 function units() { S.miles = !S.miles; store.set("miles", S.miles); S.alert.km = nearestKm(); store.set("alert", S.alert); render(); if (S.sel) refreshCard(true), S.sel.type === "home" ? loadHomeExtras() : S.sel.type === "spot" && loadSpot(S.sel); if ($("help").open) openHelp(); else toast(S.miles ? "Miles and °F" : "Kilometers and °C"); }
 const DO = {
   in: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.max(altMin(), S.cam.alt * .5), 380); }, out: () => { S.fly = null; flyTo(S.cam.lat, S.cam.lon, Math.min(ALT_MAX, S.cam.alt * 2), 380); },
-  home: goHome, tour: () => S.tour ? stopTour() : startTour(), spin: () => { stopTour(); S.follow = false; setSpin(!S.spin); }, sound: () => setSound(!S.sound), clean: () => clean(true), help: openHelp
+  home: goHome, tour: () => S.tour ? stopTour() : startTour(), spin: () => { stopTour(); S.follow = false; setSpin(!S.spin); }, sound: () => setSound(!S.sound), clean: () => clean(true), help: openHelp, sights: openSights
 };
 function syncSheet() { const on = document.body.classList.contains("sheet"); $("sheetBtn").textContent = on ? "Less" : "More"; $("sheetBtn").setAttribute("aria-expanded", String(on)); layout(); }
 function bindUI() {
@@ -1218,6 +1310,7 @@ function bindUI() {
   $("scroll").addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return; stopTour();
     if (b.dataset.ev) return select(findEv(b.dataset.ev)); if (b.dataset.more) { S.open[b.dataset.more] = !S.open[b.dataset.more]; return render(); }
+    if (b.dataset.sights != null) return openSights(); if (b.dataset.play != null) return playSights(); if (b.dataset.lucky != null) return luckySight(); if (b.dataset.next) return nextSight(+b.dataset.next);
     if (b.dataset.ripple != null) { ripple(S.sel); note(S.sel.mag); return; }
     if (b.dataset.close != null) { const o = S.sel; return flyTo(o.lat, o.lon, o.type === "volcano" ? .006 : o.type === "home" || o.type === "spot" ? (inUS(o.lat, o.lon) ? .0012 : .004) : .012, 2600); }
     if (b.dataset.follow != null) { S.follow = !S.follow; S.followNext = false; S.fly = null; setSpin(false); return refreshCard(true); }
@@ -1241,14 +1334,14 @@ function bindUI() {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { tickFeeds(); dirty(); if (awakeWanted()) keepAwake(true); } });
   addEventListener("keydown", e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; const k = e.key, tag = e.target.tagName;
-    if (k === "Escape" && !$("help").open) { if (!$("alert").hidden) $("alert").hidden = true; else if (S.tour) stopTour(); else if (document.body.classList.contains("clean")) clean(false); else if (S.view === "detail") back(); return; }
+    if (k === "Escape" && !$("help").open) { if (!$("alert").hidden) $("alert").hidden = true; else if (S.tour) stopTour(); else if (document.body.classList.contains("clean")) clean(false); else if (S.view !== "list") back(); return; }
     if ($("help").open) { if (k === "?" || k === "F1") { e.preventDefault(); $("help").close(); } return; }
     if (tag === "INPUT" && e.target.type !== "range" && e.target.type !== "checkbox" || tag === "SELECT") return;
     const arrow = { ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] }[k];
     if (arrow) { if (tag === "INPUT") return; e.preventDefault(); stopTour(); S.fly = null; S.follow = false; setSpin(false); return turn(...arrow); }
     if (k === " ") { if (tag === "BUTTON" || tag === "A") return; e.preventDefault(); return play(); }
     if (/^[1-9]$/.test(k)) return toggleLayer(LAYERS[k - 1].id);
-    const f = { "+": DO.in, "=": DO.in, "-": DO.out, _: DO.out, h: goHome, t: DO.tour, r: DO.spin, m: DO.sound, c: () => clean(!document.body.classList.contains("clean")), f: fullscreen, l: setLive, u: units, i: () => { stopTour(); select({ type: "iss", id: "iss" }); }, "?": openHelp, F1: openHelp }[k.length === 1 ? k.toLowerCase() : k];
+    const f = { "+": DO.in, "=": DO.in, "-": DO.out, _: DO.out, h: goHome, t: DO.tour, r: DO.spin, m: DO.sound, c: () => clean(!document.body.classList.contains("clean")), f: fullscreen, l: setLive, u: units, s: openSights, n: () => { stopTour(); nextSight(); }, p: () => { stopTour(); nextSight(-1); }, i: () => { stopTour(); select({ type: "iss", id: "iss" }); }, "?": openHelp, F1: openHelp }[k.length === 1 ? k.toLowerCase() : k];
     if (f) { e.preventDefault(); f(); }
   });
 }
