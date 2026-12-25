@@ -288,7 +288,7 @@ Mystery lines in the desert|Gansu, China|40.4521|93.7421|3.2|This jagged pattern
 Marree Man|South Australia|-29.5330|137.4680|6.5|A hunter more than 2 miles tall, scratched into the desert. A pilot spotted him in 1998, and nobody has ever proved who made him.
 Mickey Mouse solar farm|Walt Disney World, Florida|28.3738|-81.5624|.7|Thousands of solar panels in the world's most famous ears, right beside Epcot.
 A rancher's giant name|Smithville, Texas|30.0823|-97.1424|5.4|A landowner named Luecke left his trees standing in the shape of his name. It's nearly 3 miles long, and NASA has used it to test how sharp its cameras are.
-Area 51|Nevada|37.2400|-115.8111|9|The most famous secret base in the world. The CIA didn't officially admit it existed until 2013. No aliens visible at this zoom.
+Area 51|Nevada|37.2400|-115.8111|9|The most famous secret base in the world. The CIA didn't officially admit it existed until 2013. The US government's own photo map is blank here, so this picture comes from a European satellite.
 Airplane boneyard|Tucson, Arizona|32.1530|-110.8330|1.5|Where military planes go to retire. Thousands of them are parked in neat rows, because the dry desert air keeps rust away.
 Burning Man's ghost city|Black Rock Desert, Nevada|40.7864|-119.2065|6|Every summer tens of thousands of people build a city here, then take it all away. This photo caught its streets still printed in the dust.
 Miami's nude beach|Haulover Beach, Florida|25.9070|-80.1210|.9|The north end of Haulover has been officially clothing-optional since the 1990s. From up here everybody is just a dot, so this is as cheeky as it gets.
@@ -637,7 +637,7 @@ const altMin = () => { // how close you can get: closer in the US, and closer st
   for (const o of SIGHTS) if (o.alt < m && Math.abs(o.lat - c.lat) < .3) m = Math.min(m, Math.max(o.alt * .7, Math.hypot(o.lat - c.lat, wrap(o.lon - c.lon) * Math.cos(c.lat * D2R)) * D2R * .5));
   return m;
 };
-const Z = { top: 0, job: 0, busy: false, seen: "", moved: 0, slots: ["tA", "tB"].map(tex => ({ tex, box: null, k: 0, cv: document.createElement("canvas") })) };
+const Z = { top: 0, job: 0, soft: 0, tries: 0, busy: false, seen: "", moved: 0, slots: ["tA", "tB"].map(tex => ({ tex, box: null, k: 0, cv: document.createElement("canvas") })) };
 const missing = new Set(), tiles = new Map(), TILE_KEEP = innerWidth > 820 ? 360 : 140;
 // The name tiles also carry orange border lines, even out at sea: keep the words, drop the lines
 function wordsOnly(im) {
@@ -649,10 +649,24 @@ function tileImage(url) {
   p = loadImage(url, 20000); if (/overlay_/.test(url)) p = p.then(wordsOnly); tiles.set(url, p); p.catch(() => tiles.delete(url));
   while (tiles.size > TILE_KEEP) tiles.delete(tiles.keys().next().value); return p;
 }
+// USGS sends see-through pictures for places it leaves out, such as Area 51. How much is missing: 0 none, 1 some, 2 all
+const probe = document.createElement("canvas"); probe.width = probe.height = 32;
+function holes(im) {
+  if (im.holes == null) { const g = probe.getContext("2d", { willReadFrequently: true }); g.clearRect(0, 0, 32, 32); g.drawImage(im, 0, 0, 32, 32); const a = g.getImageData(0, 0, 32, 32).data; let n = 0; for (let i = 3; i < a.length; i += 4) if (a[i] < 250) n++; im.holes = n > 1000 ? 2 : n ? 1 : 0; }
+  return im.holes;
+}
 async function tile(src, z, x, y) { // a tile, or the matching corner of a coarser one
   const s = SRC[src], k = Math.max(0, z - s.max), n = 2 ** k;
   const url = s.url(z - k, x >> k, y >> k); if (missing.has(url)) return tile(s.next, z, x, y);
-  try { const im = await tileImage(url), e = im.width / n; return { im, sx: (x % n) * e, sy: (y % n) * e, e, src }; } catch (err) { if (s.next && err.message !== "timed out") missing.add(url); if (s.next) return tile(s.next, z, x, y); throw err; }
+  try {
+    const im = await tileImage(url), e = im.width / n, gap = src === "us" ? holes(im) : 0; if (gap === 2) throw new Error("blank");
+    if (gap) { // fill the see-through part from the next source
+      const t = await tile(s.next, z, x, y).catch(() => null), c = document.createElement("canvas"), g = c.getContext("2d"); c.width = c.height = 256;
+      if (t) g.drawImage(t.im, t.sx, t.sy, t.e, t.e, 0, 0, 256, 256); g.drawImage(im, (x % n) * e, (y % n) * e, e, e, 0, 0, 256, 256); return { im: c, sx: 0, sy: 0, e: 256, src };
+    }
+    return { im, sx: (x % n) * e, sy: (y % n) * e, e, src };
+  } catch (err) { if (src !== "us") Z.soft++; // the other sources cover the whole Earth, so a gap means a busy server: try again soon
+    else if (err.message !== "timed out") missing.add(url); if (s.next) return tile(s.next, z, x, y); throw err; }
 }
 function viewBounds() {
   let x0 = 0, x1 = 0, y0 = 1e9, y1 = -1e9;
@@ -672,7 +686,7 @@ async function sharpen() {
   const t = Z.slots[Z.top], names = S.borders && src !== "bm" && z <= 14;
   if (t.box && t.src === src && t.z === z && t.names === names && !t.failed && [0, n, -n].some(o => t.X0 <= need[0] + o && t.X1 >= need[1] + o) && t.Y0 <= Math.max(0, need[2]) && t.Y1 >= Math.min(n, need[3])) return;
   if (t.box && t.done > .6) Z.top = 1 - Z.top; // keep the finished picture underneath until the new one is ready
-  const l = Z.slots[Z.top], job = ++Z.job, W = X1 - X0, H = Y1 - Y0, g = l.cv.getContext("2d");
+  const l = Z.slots[Z.top], job = ++Z.job, again = (Z.soft = 0, Z.tries), W = X1 - X0, H = Y1 - Y0, g = l.cv.getContext("2d");
   l.cv.width = W * 256; l.cv.height = H * 256; Object.assign(l, { src, z, X0, X1, Y0, Y1, names, k: calm ? 1 : 0, done: 0, failed: false, used: new Set(), box: { x: (X0 / n * 2 - 1) * Math.PI, y: (1 - Y0 / n * 2) * Math.PI, w: W / n * 2 * Math.PI, h: H / n * 2 * Math.PI } });
   setTex(l.tex, l.cv, { repeat: false, alpha: true }); Z.busy = true; credit();
   const list = []; for (let y = Y0; y < Y1; y++) for (let x = X0; x < X1; x++) list.push([x, y]);
@@ -687,10 +701,11 @@ async function sharpen() {
     const b = names ? tile("names", nz, wx >> up, y >> up).then(t => { if (job !== Z.job) return; const e = t.e / 2 ** up; word = { im: t.im, sx: t.sx + (wx % 2 ** up) * e, sy: t.sy + (y % 2 ** up) * e, e }; if (pic) { put(word); changed(); } }, () => {}) : 0;
     await a; await b;
   }));
-  if (job !== Z.job) return; l.failed = bad > list.length / 2; Z.busy = false; show(); credit();
+  if (job !== Z.job) return; l.failed = bad > list.length / 2 || Z.soft > 0; Z.busy = false; show(); credit();
+  if (l.failed && again < 5) setTimeout(() => { if (job === Z.job && !S.fly) { Z.tries = again + 1; sharpen(); } }, 2500 * 1.7 ** again);
 }
 function credit() {
-  const l = Z.slots[Z.top], on = S.cam.alt < 1 && l.box && l.src !== "bm"; const u = on ? [...new Set([...(l.used || []), l.src])].filter(x => x !== "bm") : [];
+  const l = Z.slots[Z.top], on = S.cam.alt < 1 && l.box && l.src !== "bm"; const u = on ? [...(l.used && l.used.size ? l.used : [l.src])].filter(x => x !== "bm") : [];
   const t = !on ? "" : (Z.busy ? "Sharpening… " : "") + "Imagery: " + u.map(x => SRC[x].credit).join(", ") + (l.names ? '. Names: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, EOX' : "");
   if ($("credit").innerHTML !== t && credit.last !== t) $("credit").innerHTML = credit.last = t;
 }
@@ -1359,7 +1374,7 @@ function frame(now) {
   const moved = glDirty || linesDirty; if (linesDirty) setView();
   if (glDirty) { drawGL(); glDirty = false; }
   const at = `${S.cam.lat.toFixed(6)},${S.cam.lon.toFixed(6)},${S.cam.alt.toFixed(6)},${V.w},${V.h},${S.borders}`; // once the view holds still, fetch sharper ground
-  if (at !== Z.seen) { Z.seen = at; Z.moved = now; Z.asked = false; credit(); } else if (!Z.asked && now - Z.moved > 140) { Z.asked = true; sharpen(); }
+  if (at !== Z.seen) { Z.seen = at; Z.moved = now; Z.asked = false; credit(); } else if (!Z.asked && now - Z.moved > 140) { Z.asked = true; Z.tries = 0; sharpen(); }
   if (linesDirty) { drawLines(); linesDirty = false; }
   if (moved || now - lastFx > 32) { lastFx = now; drawFx(now); }
   if (now - lastSec > (S.playing ? 120 : 1000)) { lastSec = now; syncTime(); if (S.playing && now - lastList > 1000) { lastList = now; render(); } if (S.view === "detail" && S.sel && S.sel.type === "iss") refreshCard(); }
